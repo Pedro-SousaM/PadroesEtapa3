@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { iniciarAmbienteTemporario } from "../scripts/ambiente-temporario.js";
 import { ServicoDaLoja } from "../src/application/services/servico-da-loja.js";
+import { ServicoDeConsole } from "../src/application/services/servico-de-console.js";
 import { RepositorioDaLojaPrisma } from "../src/adapters/output/persistence/repositorio-da-loja-prisma.js";
+import { RepositorioDeConsolePrisma } from "../src/adapters/output/persistence/repositorio-de-console-prisma.js";
 import { PagamentoSimulado } from "../src/adapters/output/simuladores.js";
 import { DIA, PRAZO_RESERVA } from "../src/domain/entities/loja.js";
 import type { Painel } from "../src/application/ports/input/loja-service.js";
@@ -158,4 +160,74 @@ it("expira a reserva, lembra uma vez e devolve automaticamente, sem esperar pelo
     .filter((e) => e.jogoId === 8)
     .map((e) => e.tipo);
   expect(tipos).toEqual(["reservado", "reservaExpirada", "vence", "devolvido", "disponivel"]);
+});
+
+describe("Senha e consoles", () => {
+  it("cadastra com senha, entra e rejeita credencial incorreta", async () => {
+    const email = "carla@example.com";
+    await api("/sessao", 401, { email: "ana@example.com", senha: "errada" });
+    const criada = await api<{ token: string; cliente: { nome: string; telefone: string } }>(
+      "/cadastro",
+      201,
+      { nome: "Carla Dias", email, telefone: "(98) 98888-0003", senha: "carla123" },
+    );
+    expect(criada.token).toMatch(/^[a-f0-9]{64}$/);
+    expect(criada.cliente).toMatchObject({ nome: "Carla Dias", email, telefone: "98988880003" });
+    expect(criada.cliente).not.toHaveProperty("senhaHash");
+    await api("/cadastro", 422, {
+      nome: "Outra Pessoa",
+      email,
+      telefone: "98988880004",
+      senha: "carla123",
+    });
+    const sessao = await api<{ token: string }>("/sessao", 200, {
+      email: "Ana@Example.com",
+      senha: "ana12345",
+    });
+    const atual = await fetch(ambiente.base + "/sessao", {
+      headers: { Authorization: "Bearer " + sessao.token },
+    });
+    expect(atual.status).toBe(200);
+    expect(await atual.json()).toMatchObject({ nome: "Ana Silva", email: "ana@example.com" });
+    expect((await fetch(ambiente.base + "/sessao")).status).toBe(401);
+  });
+
+  it("cobra a fração de hora e impede uso simultâneo do mesmo console", async () => {
+    const consoles = await api<
+      { id: number; nome: string; precoHoraCentavos: number; acessorios: string[]; ocupado: boolean }[]
+    >("/consoles", 200);
+    const xbox = consoles.find((item) => item.nome === "Xbox Series")!;
+    expect(xbox).toMatchObject({ acessorios: ["Controle", "Headset"], ocupado: false, precoHoraCentavos: 1500 });
+    const uso = await api<{ id: number; custoCentavos: number | null; acessorios: string[] }>("/usos", 201, {
+      clienteId: 1,
+      consoleId: xbox.id,
+    });
+    expect(uso.custoCentavos).toBeNull();
+    expect(uso.acessorios).toEqual(["Controle", "Headset"]);
+    await api("/usos", 422, { clienteId: 2, consoleId: xbox.id });
+    const outro = consoles.find((item) => item.id !== xbox.id)!;
+    await api("/usos", 422, { clienteId: 1, consoleId: outro.id });
+    const fim = await api<{ horas: number; custoCentavos: number }>("/usos/" + uso.id + "/encerramento", 200, {
+      clienteId: 1,
+    });
+    expect(fim).toMatchObject({ horas: 1, custoCentavos: 1500 });
+    await api("/usos/" + uso.id + "/encerramento", 404, { clienteId: 1 });
+    expect((await api<typeof consoles>("/consoles", 200)).find((item) => item.id === xbox.id)?.ocupado).toBe(
+      false,
+    );
+  });
+
+  it("passa a cobrar a hora seguinte quando o uso ultrapassa 60 minutos", async () => {
+    let agora = Date.parse("2026-06-01T15:00:00Z");
+    const servico = new ServicoDeConsole(
+      new RepositorioDeConsolePrisma(ambiente.prisma),
+      () => new Date(agora),
+    );
+    const ps5 = (await servico.listar()).find((item) => item.nome === "PlayStation 5")!;
+    const uso = await servico.iniciar(2, ps5.id);
+    agora += 60 * 60 * 1000 + 1;
+    const fim = await servico.encerrar(2, uso.id);
+    expect(fim.horas).toBe(2);
+    expect(fim.custoCentavos).toBe(ps5.precoHoraCentavos * 2);
+  });
 });

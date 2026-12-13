@@ -5,6 +5,7 @@ import {
   Bookmark,
   Check,
   ChevronDown,
+  Gamepad2,
   Globe2,
   LayoutGrid,
   LibraryBig,
@@ -15,8 +16,10 @@ import "@fontsource-variable/manrope";
 import "@fontsource-variable/space-grotesk";
 import "./estilos.css";
 import { Contexto, useDados, useLoja } from "./loja";
+import { Acesso } from "./Acesso";
 import { Catalogo } from "./Catalogo";
 import { Carrinho, Detalhes } from "./Compra";
+import { Consoles } from "./Consoles";
 import { Compartilhar, Locacoes, Notificacoes, Reservas } from "./Conta";
 
 function Cabecalho() {
@@ -25,6 +28,7 @@ function Cabecalho() {
     { id: "catalogo", texto: t("Catálogo", "Catalog"), icone: LayoutGrid },
     { id: "locacoes", texto: t("Minhas locações", "My rentals"), icone: LibraryBig },
     { id: "reservas", texto: t("Reservas", "Reservations"), icone: Bookmark },
+    { id: "consoles", texto: t("Consoles", "Consoles"), icone: Gamepad2 },
   ] as const;
   return (
     <header>
@@ -73,7 +77,7 @@ function Cabecalho() {
             <ShoppingBag size={21} />
             {carrinho.length > 0 && <i>{carrinho.length}</i>}
           </button>
-          <button className="profile" onClick={() => abrir({ tipo: "perfil" })}>
+          <button className="profile" onClick={() => abrir({ tipo: "conta" })}>
             <b>
               {cliente!.nome
                 .split(" ")
@@ -96,10 +100,10 @@ function Janela() {
     setIngles,
     moeda,
     setMoeda,
-    clientes,
+    cliente,
     clienteId,
-    trocar,
     modal,
+    sair,
     abrir,
     falha,
     ocupado,
@@ -165,25 +169,15 @@ function Janela() {
             </button>
           </div>
         )}
-        {modal.tipo === "perfil" && (
+        {modal.tipo === "conta" && (
           <div className="pad stack">
-            <h2>{t("Perfis de demonstração", "Demo profiles")}</h2>
-            <p>
-              {t(
-                "Trocar de perfil limpa o carrinho atual.",
-                "Switching profiles clears your current cart.",
-              )}
-            </p>
-            {clientes.map((c) => (
-              <button
-                key={c.id}
-                className="btn secondary"
-                aria-pressed={clienteId === c.id}
-                onClick={() => trocar(c.id)}
-              >
-                {c.nome} {c.id === clienteId && <Check size={16} />}
-              </button>
-            ))}
+            <h2>{t("Conta", "Account")}</h2>
+            <p>{cliente!.nome}</p>
+            <p>{cliente!.email}</p>
+            <p>{cliente!.telefone}</p>
+            <button className="btn primary" onClick={sair}>
+              {t("Sair", "Log out")}
+            </button>
           </div>
         )}
         {modal.tipo === "preferencias" && (
@@ -218,8 +212,8 @@ function Janela() {
 
 function App() {
   const loja = useDados();
-  const { t, painel, cliente, aba, catalogo, modal, falha, aviso } = loja;
-  if (!painel || !cliente || !catalogo.length)
+  const { t, painel, cliente, pronto, aba, catalogo, modal, falha, aviso } = loja;
+  if (!pronto || (cliente && (!painel || !catalogo.length)))
     return (
       <div className="empty">
         {falha || t("Carregando catálogo…", "Loading catalog…")}
@@ -230,11 +224,25 @@ function App() {
         )}
       </div>
     );
+  if (!cliente)
+    return (
+      <Contexto.Provider value={loja}>
+        <Acesso />
+      </Contexto.Provider>
+    );
   return (
     <Contexto.Provider value={loja}>
       <Cabecalho />
       <main className="wrap">
-        {aba === "catalogo" ? <Catalogo /> : aba === "locacoes" ? <Locacoes /> : <Reservas />}
+        {aba === "catalogo" ? (
+          <Catalogo />
+        ) : aba === "locacoes" ? (
+          <Locacoes />
+        ) : aba === "reservas" ? (
+          <Reservas />
+        ) : (
+          <Consoles />
+        )}
       </main>
       {modal && <Janela key={modal.tipo} />}
       {!modal && (aviso || falha) && (

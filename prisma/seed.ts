@@ -1,4 +1,5 @@
-import { randomBytes, scryptSync } from "node:crypto";
+import { CofreScrypt } from "../src/adapters/output/cofre-scrypt.js";
+import { ConstrutorDeConsole } from "../src/domain/entities/console.js";
 import { criarPrisma } from "../src/infrastructure/database/prisma.js";
 
 const prisma = criarPrisma();
@@ -42,19 +43,24 @@ const precos = [
   { jogoId: 8, plataformaId: 2, precoDiarioCentavos: 450 },
 ];
 
-function gerarSenhaDeDemonstracao() {
-  const salt = randomBytes(16);
-  const hash = scryptSync(randomBytes(32), salt, 64);
-  return `scrypt:${salt.toString("hex")}:${hash.toString("hex")}`;
-}
+const salao = [
+  { nome: "Xbox Series", precoHoraCentavos: 1500, acessorios: ["Controle", "Headset"] },
+  { nome: "PlayStation 5", precoHoraCentavos: 1600, acessorios: ["Controle DualSense", "Headset"] },
+  { nome: "Nintendo Switch", precoHoraCentavos: 1000, acessorios: ["Joy-Con", "Grip"] },
+];
+const senhasDemonstracao = ["ana12345", "bruno12345"] as const;
 
 try {
+  const cofre = new CofreScrypt();
+  const senhas = await Promise.all(senhasDemonstracao.map((senha) => cofre.gerar(senha)));
   await prisma.$transaction(async (db) => {
-    for (const cliente of clientes) {
+    for (const [indice, cliente] of clientes.entries()) {
+      const senhaHash = senhas[indice];
+      if (!senhaHash) throw new Error("Senha de demonstração ausente.");
       await db.cliente.upsert({
         where: { id: cliente.id },
-        create: { ...cliente, senhaHash: gerarSenhaDeDemonstracao() },
-        update: {},
+        create: { ...cliente, senhaHash },
+        update: { senhaHash },
       });
     }
     for (const plataforma of plataformas) {
@@ -71,8 +77,23 @@ try {
         update: {},
       });
     }
+    for (const aparelho of salao) {
+      aparelho.acessorios.reduce(
+        (construtor, nome) => construtor.comAcessorio(nome),
+        new ConstrutorDeConsole().chamado(aparelho.nome).cobrando(aparelho.precoHoraCentavos),
+      ).construir();
+      await db.console.upsert({
+        where: { nome: aparelho.nome },
+        create: {
+          nome: aparelho.nome,
+          precoHoraCentavos: aparelho.precoHoraCentavos,
+          acessorios: { create: aparelho.acessorios.map((nome) => ({ nome })) },
+        },
+        update: { precoHoraCentavos: aparelho.precoHoraCentavos },
+      });
+    }
   });
-  console.log("Clientes, jogos e diárias de demonstração disponíveis.");
+  console.log("Clientes, jogos, consoles e diárias de demonstração disponíveis.");
 } finally {
   await prisma.$disconnect();
 }

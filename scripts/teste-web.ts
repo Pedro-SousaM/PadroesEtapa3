@@ -22,8 +22,28 @@ try {
       await botao("Confirmar pagamento");
       await visivel("Conquistas");
     };
+    const conta = async (email: string, senha: string) => {
+      await page.locator(".profile").click();
+      await botao("Sair");
+      await page.getByLabel("E-mail").fill(email);
+      await page.getByLabel("Senha").fill(senha);
+      await botao("Entrar");
+    };
     await page.goto(app.base);
+    await page.getByLabel("E-mail").fill("ana@example.com");
+    await page.getByLabel("Senha").fill("ana12345");
+    await botao("Entrar");
     await visivel("Forza Horizon 5");
+    await botao("Consoles");
+    await page
+      .locator("article")
+      .filter({ hasText: "Xbox Series" })
+      .getByRole("button", { name: "Começar a usar" })
+      .click();
+    await visivel("Uso iniciado");
+    await botao("Encerrar");
+    await visivel("Uso encerrado");
+    await botao("Catálogo");
     await botao("Próximo destaque");
     await page.locator("h1").filter({ hasText: "Hollow Knight" }).waitFor();
     await botao("Favoritar Hades");
@@ -35,14 +55,12 @@ try {
     await jogo("Hades");
     await botao("Reservar uma cópia por 15 min");
     await visivel("Uma cópia reservada por 15 minutos.");
-    await page.locator(".profile").click();
-    await botao("Bruno Costa");
+    await conta("bruno@example.com", "bruno12345");
     await jogo("Hades");
     await page.locator(".options button").filter({ hasText: "PC" }).click();
     await botao("Avisar quando disponível");
     await visivel("Aviso ativado");
-    await page.locator(".profile").click();
-    await botao("Ana Silva");
+    await conta("ana@example.com", "ana12345");
     await botao("Reservas");
     await botao("Alugar agora");
     await botao("Adicionar ao carrinho");
@@ -73,8 +91,7 @@ try {
     await botao("Devolver");
     await botao("Confirmar devolução");
     await visivel("Devolução confirmada");
-    await page.locator(".profile").click();
-    await botao("Bruno Costa");
+    await conta("bruno@example.com", "bruno12345");
     await botao("Notificações");
     await visivel("Disponível novamente");
     await botao("Marcar todas como lidas");
@@ -103,7 +120,7 @@ try {
     await visivel("Multiplatform");
     for (const width of [360, 390, 768, 980, 1280]) {
       await page.setViewportSize({ width, height: 850 });
-      for (const aba of ["Catalog", "My rentals", "Reservations"]) {
+      for (const aba of ["Catalog", "My rentals", "Reservations", "Consoles"]) {
         await botao(aba);
         assert.ok(
           await page.evaluate("document.documentElement.scrollWidth <= innerWidth"),

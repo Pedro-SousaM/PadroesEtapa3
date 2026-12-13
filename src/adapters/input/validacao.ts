@@ -16,6 +16,13 @@ export function inteiroPositivo(valor: unknown, campo: string): number {
   return valor;
 }
 
+export function textoLimitado(valor: unknown, campo: string, maximo: number): string {
+  if (typeof valor !== "string" || valor.length > maximo) {
+    throw new RequisicaoInvalida(`O campo ${campo} é inválido.`);
+  }
+  return valor;
+}
+
 export function lerId(id: string): number {
   if (!/^\d+$/.test(id)) throw new RequisicaoInvalida("Identificador inválido.");
   return inteiroPositivo(Number(id), "id");

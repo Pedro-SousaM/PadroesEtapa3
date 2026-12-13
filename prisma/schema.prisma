@@ -20,6 +20,8 @@ model Cliente {
   avaliacoes   Avaliacao[]
   notificacoes Notificacao[]
   avisos       Aviso[]
+  usos         UsoConsole[]
+  sessoes      Sessao[]
 }
 
 model Jogo {
@@ -131,4 +133,45 @@ model Aviso {
   oferta       JogoPlataforma @relation(fields: [jogoId, plataformaId], references: [jogoId, plataformaId])
 
   @@id([clienteId, jogoId, plataformaId])
+}
+
+model Console {
+  id                Int          @id @default(autoincrement())
+  nome              String       @unique
+  precoHoraCentavos Int
+  acessorios        Acessorio[]
+  usos              UsoConsole[]
+}
+
+model Acessorio {
+  id        Int     @id @default(autoincrement())
+  nome      String
+  consoleId Int
+  console   Console @relation(fields: [consoleId], references: [id])
+
+  @@index([consoleId])
+}
+
+model UsoConsole {
+  id                Int       @id @default(autoincrement())
+  clienteId         Int
+  consoleId         Int
+  inicio            DateTime
+  fim               DateTime?
+  horas             Int?
+  precoHoraCentavos Int
+  cliente           Cliente   @relation(fields: [clienteId], references: [id])
+  console           Console   @relation(fields: [consoleId], references: [id])
+
+  @@index([clienteId])
+  @@index([consoleId])
+}
+
+model Sessao {
+  token     String   @id
+  clienteId Int
+  criadaEm  DateTime @default(now())
+  cliente   Cliente  @relation(fields: [clienteId], references: [id])
+
+  @@index([clienteId])
 }

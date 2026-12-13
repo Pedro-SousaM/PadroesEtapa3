@@ -1,6 +1,6 @@
 # Playloop · Locadora de jogos digitais
 
-Atividade de arquitetura hexagonal em TypeScript com React, Express, Prisma e SQLite. A etapa 1 contém o núcleo de locações e a API. A etapa 2 acrescenta uma loja web com reservas, pagamento simulado, avaliações, compartilhamento, alertas, idiomas e moedas. A versão inicial foi preservada na tag local `etapa-1`.
+Atividade de arquitetura hexagonal em TypeScript com React, Express, Prisma e SQLite. A etapa 1 contém o núcleo de locações e a API. A etapa 2 acrescenta uma loja web com login, consoles no salão, reservas, pagamento simulado, avaliações, compartilhamento, alertas, idiomas e moedas. A versão inicial foi preservada na tag local `etapa-1`.
 
 ## Apresentar a etapa 2
 
@@ -13,7 +13,7 @@ npm run demo:web
 
 Abra o endereço impresso no terminal. Esse comando inicia a loja com um SQLite temporário em uma porta livre. Encerre com Ctrl+C e repita `npm run demo:web` para começar de novo. O [roteiro da etapa 2](docs/etapa-2.md) mostra como usar os dois perfis e relacionar cada operação às portas e aos adaptadores.
 
-**Escopo acadêmico.** Os perfis de demonstração dispensam login. Pix e cartão são simulados. Os e-mails aparecem no terminal e a publicação nas redes depende de confirmação do usuário. A loja roda no computador local.
+**Escopo acadêmico.** A loja pede e-mail e senha. As contas de demonstração são `ana@example.com` / `ana12345` e `bruno@example.com` / `bruno12345`. Pix e cartão são simulados. Os e-mails aparecem no terminal e a publicação nas redes depende de confirmação do usuário. A loja roda no computador local.
 
 ![Tela da loja com o destaque de Forza Horizon 5 e o catálogo](docs/catalogo.jpg)
 
@@ -49,7 +49,15 @@ Envie objetos JSON com `Content-Type: application/json`. IDs, dias e quantidades
 | Método | Rota | Resultado |
 | --- | --- | --- |
 | GET | `/clientes` | IDs e nomes dos clientes cadastrados |
+| POST | `/cadastro` | Cria um cliente com `nome`, `email`, `telefone` e `senha`, e abre uma sessão |
+| POST | `/sessao` | Entra com `email` e `senha` |
+| GET | `/sessao` | Cliente da sessão. Envie `Authorization: Bearer` |
+| DELETE | `/sessao` | Encerra a sessão |
 | GET | `/jogos` | Jogos, plataformas compatíveis e diárias |
+| GET | `/consoles` | Consoles do salão, acessórios, preço por hora e ocupação |
+| GET | `/clientes/:id/usos` | Usos daquele cliente no salão |
+| POST | `/usos` | Inicia um uso com `clienteId` e `consoleId` |
+| POST | `/usos/:id/encerramento` | Encerra o uso e cobra a hora ou fração |
 | POST | `/locacoes` | Cria uma locação com `clienteId` e uma lista opcional de `itens` |
 | POST | `/locacoes/:id/jogos` | Adiciona um item e retorna a locação atualizada |
 | GET | `/locacoes` | Lista as locações, da mais recente para a mais antiga |
@@ -99,10 +107,12 @@ O campo `totalCentavos` deve valer `4750`. Para criar a locação completa em um
 - Cada inclusão gera um item. A quantidade padrão é 1. O subtotal é a diária da combinação jogo/plataforma multiplicada pelos dias e pela quantidade.
 - A diária vem do catálogo e fica gravada no item. Uma mudança de preço só afeta inclusões futuras.
 - Na criação com vários itens, o serviço valida todos antes da gravação. O Prisma salva a locação e seus itens em uma única operação transacional.
-- A API retorna `400` para entradas malformadas, `404` para clientes, jogos ou locações inexistentes e `422` para violações das regras de negócio, como um jogo indisponível na plataforma escolhida. A resposta contém o campo `erro`.
+- A API retorna `400` para entradas malformadas, `401` para senha ou sessão inválidas, `404` para clientes, jogos, consoles ou locações inexistentes e `422` para violações das regras de negócio, como um jogo indisponível na plataforma escolhida. A resposta contém o campo `erro`.
+- A loja web identifica o cliente pela senha. A API de locações da etapa 1 continua recebendo `clienteId`, como no contrato original.
+- Cada console do salão tem preço por hora e um conjunto de acessórios. Qualquer fração de hora conta como hora cheia. Um console atende uma pessoa por vez, e cada cliente usa um console por vez. O preço da hora fica gravado no uso.
 - Na etapa 2, os pedidos da API original ficam abertos até o pagamento. Só pedidos pagos ocupam licenças e permitem avaliar o jogo. A operação `/checkout` faz a criação e o pagamento juntos. Os métodos aceitos são `pix`, `cartao` e `recusar` para testar a rejeição.
 - A reserva dura 15 minutos e dá prioridade para uma cópia por perfil, jogo e plataforma. O pagamento usa a reserva do próprio cliente automaticamente. O prazo de cada item é de 1 a 365 dias de 24 horas a partir da aprovação. A devolução antecipada libera as cópias sem alterar o valor pago.
-- Cada cliente pode manter uma avaliação por jogo alugado, de 1 a 5 estrelas e até 500 caracteres. O navegador salva a preferência de idioma, a moeda, o perfil e os favoritos. O carrinho é temporário e se esvazia ao trocar de perfil ou atualizar a página.
+- Cada cliente pode manter uma avaliação por jogo alugado, de 1 a 5 estrelas e até 500 caracteres. O navegador salva a preferência de idioma, a moeda, a sessão e os favoritos. O carrinho é temporário e se esvazia ao sair ou atualizar a página.
 
 ## Arquitetura hexagonal
 
@@ -123,7 +133,7 @@ flowchart LR
   Simuladores["PagamentoSimulado · EmailSimulado"] -. implementam .-> Externos
 ```
 
-As setas mostram as dependências do código. O [domínio](src/domain/entities) contém as regras de preço e cálculo. O [serviço](src/application/services/servico-de-locacao.ts) coordena os casos de uso por meio das [portas](src/application/ports). O [controlador](src/adapters/input/locacao-controller.ts) traduz o HTTP e os [repositórios](src/adapters/output/persistence) convertem registros do banco em entidades. O arquivo [src/app.ts](src/app.ts) conecta as implementações às interfaces por injeção de dependências.
+As setas mostram as dependências do código. O [domínio](src/domain/entities) contém as regras de preço e cálculo, inclusive a hora ou fração do console. O [serviço](src/application/services/servico-de-locacao.ts) coordena os casos de uso por meio das [portas](src/application/ports). O [controlador](src/adapters/input/locacao-controller.ts) traduz o HTTP e os [repositórios](src/adapters/output/persistence) convertem registros do banco em entidades. [ServicoDeAcesso](src/application/services/servico-de-acesso.ts) confere a senha por um cofre injetado, e [ServicoDeConsole](src/application/services/servico-de-console.ts) inicia e encerra o uso no salão. O arquivo [src/app.ts](src/app.ts) conecta as implementações às interfaces por injeção de dependências.
 
 ## Verificação
 

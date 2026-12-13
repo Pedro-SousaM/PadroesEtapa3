@@ -10,13 +10,31 @@ export type Jogo = {
   plataformas: { id: number; nome: string; precoDiarioCentavos: number }[];
 };
 export type Linha = Versao & { dias: number; quantidade: number };
-type Cliente = { id: number; nome: string };
-export type Aba = "catalogo" | "locacoes" | "reservas";
+export type Cliente = { id: number; nome: string; email: string; telefone: string };
+export type Aparelho = {
+  id: number;
+  nome: string;
+  precoHoraCentavos: number;
+  acessorios: string[];
+  ocupado: boolean;
+};
+export type Uso = {
+  id: number;
+  consoleId: number;
+  nome: string;
+  acessorios: string[];
+  inicio: string;
+  fim: string | null;
+  horas: number | null;
+  precoHoraCentavos: number;
+  custoCentavos: number | null;
+};
+export type Aba = "catalogo" | "locacoes" | "reservas" | "consoles";
 export type Modal =
   | { tipo: "jogo"; id: number; plataforma?: number; avaliar?: boolean }
   | { tipo: "compartilhar"; texto: string }
   | { tipo: "devolver"; id: number }
-  | { tipo: "carrinho" | "notificacoes" | "preferencias" | "perfil" }
+  | { tipo: "carrinho" | "notificacoes" | "preferencias" | "conta" }
   | null;
 
 export const capas: Record<number, number> = {
@@ -32,11 +50,19 @@ export const capas: Record<number, number> = {
 export const capa = (id: number, hero = false) =>
   "/capas/" + capas[id] + (hero ? "-hero" : "") + ".jpg";
 
-async function api<T>(rota: string, corpo?: unknown, method = corpo ? "POST" : "GET"): Promise<T> {
+async function api<T>(
+  rota: string,
+  corpo?: unknown,
+  method = corpo !== undefined ? "POST" : "GET",
+  token?: string | null,
+): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (corpo !== undefined) headers["Content-Type"] = "application/json";
+  if (token) headers.Authorization = "Bearer " + token;
   const resposta = await fetch(rota, {
     method,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(corpo),
+    headers,
+    body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
   });
   if (!resposta.ok) throw new Error((await resposta.json()).erro);
   return (resposta.status === 204 ? undefined : await resposta.json()) as T;
@@ -68,18 +94,39 @@ const erros: Record<string, string> = {
   "Reserva não encontrada.": "Reservation not found.",
   "Item ativo não encontrado.": "No active rental found.",
   "Alugue este jogo antes de avaliar.": "Rent this game before reviewing it.",
+  "E-mail ou senha incorretos.": "Incorrect email or password.",
+  "E-mail já cadastrado.": "This email is already registered.",
+  "E-mail inválido.": "Invalid email.",
+  "Telefone inválido.": "Invalid phone number.",
+  "Informe o nome completo.": "Enter the full name.",
+  "A senha deve ter de 6 a 72 caracteres.": "Use a password with 6 to 72 characters.",
+  "Sessão inválida.": "Invalid session.",
+  "Este console está em uso.": "This console is in use.",
+  "Você já está usando um console.": "You are already using a console.",
+  "Uso ativo não encontrado.": "No active session found.",
+  "Console não encontrado.": "Console not found.",
 };
+
+export function mensagemErro(ingles: boolean, mensagem: string) {
+  if (!ingles) return mensagem;
+  return erros[mensagem] ?? "Could not complete this action. Try again.";
+}
 
 export function useDados() {
   const [ingles, setIngles] = usePersistido("playloop.en", false);
   const [moeda, setMoeda] = usePersistido<"BRL" | "USD">("playloop.moeda", "BRL");
-  const [clienteId, selecionar] = usePersistido("playloop.cliente", 1);
+  const [token, setToken] = useState<string | null>(() =>
+    JSON.parse(localStorage.getItem("playloop.token") ?? "null"),
+  );
   const [favoritos, setFavoritos] = usePersistido<Record<number, number[]>>(
     "playloop.favoritos",
     {},
   );
   const [catalogo, setCatalogo] = useState<Jogo[]>([]);
-  const [clientes, setClientes] = useState<Cliente[]>([]);
+  const [cliente, setCliente] = useState<Cliente | null>(null);
+  const [consoles, setConsoles] = useState<Aparelho[]>([]);
+  const [usos, setUsos] = useState<Uso[]>([]);
+  const [pronto, setPronto] = useState(() => !JSON.parse(localStorage.getItem("playloop.token") ?? "null"));
   const [painel, setPainel] = useState<Conta>();
   const [aba, setAba] = useState<Aba>("catalogo");
   const [modal, setModal] = useState<Modal>(null);
@@ -100,7 +147,7 @@ export function useDados() {
       hour: "2-digit",
       minute: "2-digit",
     });
-  const cliente = clientes.find((c) => c.id === clienteId);
+  const clienteId = cliente?.id ?? 0;
   const jogo = (id: number) => catalogo.find((j) => j.id === id)!;
   const plataforma = (item: Versao) =>
     jogo(item.jogoId).plataformas.find((p) => p.id === item.plataformaId)!;
@@ -122,26 +169,63 @@ export function useDados() {
   }
   const versaoConsulta = useRef(0);
   const atualizar = useCallback(async () => {
+    if (!clienteId) return;
     const id = ++versaoConsulta.current;
     try {
-      const dados = await api<Conta>("/clientes/" + clienteId + "/painel");
+      const [dados, aparelhos, historico] = await Promise.all([
+        api<Conta>("/clientes/" + clienteId + "/painel"),
+        api<Aparelho[]>("/consoles"),
+        api<Uso[]>("/clientes/" + clienteId + "/usos"),
+      ]);
       if (id === versaoConsulta.current) {
         setPainel(dados);
+        setConsoles(aparelhos);
+        setUsos(historico);
         setErro((anterior) => (anterior === "offline" ? "" : anterior));
       }
     } catch {
       if (id === versaoConsulta.current) setErro("offline");
     }
   }, [clienteId]);
+  function definirToken(valor: string | null) {
+    if (valor) localStorage.setItem("playloop.token", JSON.stringify(valor));
+    else localStorage.removeItem("playloop.token");
+    setToken(valor);
+  }
   useEffect(() => {
-    Promise.all([api<Jogo[]>("/jogos"), api<Cliente[]>("/clientes")])
-      .then(([j, c]) => {
-        setCatalogo(j);
-        setClientes(c);
+    if (!token) {
+      setCliente(null);
+      setPronto(true);
+      return;
+    }
+    let ativo = true;
+    setPronto(false);
+    api<Cliente>("/sessao", undefined, "GET", token)
+      .then((atual) => {
+        if (ativo) setCliente(atual);
       })
-      .catch(() => setErro("offline"));
-  }, []);
+      .catch((e: unknown) => {
+        if (!ativo) return;
+        if (e instanceof TypeError) setErro("offline");
+        localStorage.removeItem("playloop.token");
+        setToken(null);
+        setCliente(null);
+      })
+      .finally(() => {
+        if (ativo) setPronto(true);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [token]);
   useEffect(() => {
+    if (!clienteId) return;
+    api<Jogo[]>("/jogos")
+      .then(setCatalogo)
+      .catch(() => setErro("offline"));
+  }, [clienteId]);
+  useEffect(() => {
+    if (!clienteId) return;
     void atualizar();
     const timer = setInterval(atualizar, 15_000);
     window.addEventListener("focus", atualizar);
@@ -149,7 +233,7 @@ export function useDados() {
       clearInterval(timer);
       window.removeEventListener("focus", atualizar);
     };
-  }, [atualizar]);
+  }, [atualizar, clienteId]);
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
@@ -170,14 +254,36 @@ export function useDados() {
     abrir(null);
     window.scrollTo(0, 0);
   }
-  function trocar(id: number) {
-    if (id !== clienteId) {
-      setPainel(undefined);
-      selecionar(id);
-      setCarrinho([]);
-      setAviso("");
-    }
-    ir("catalogo");
+  function limparConta() {
+    setPainel(undefined);
+    setConsoles([]);
+    setUsos([]);
+    setCarrinho([]);
+    setAviso("");
+    setErro("");
+    setModal(null);
+    setAba("catalogo");
+  }
+  function assumir(novoToken: string) {
+    limparConta();
+    setPronto(false);
+    setCliente(null);
+    definirToken(novoToken);
+  }
+  async function entrar(email: string, senha: string) {
+    const sessao = await api<{ token: string }>("/sessao", { email, senha });
+    assumir(sessao.token);
+  }
+  async function cadastrar(dados: { nome: string; email: string; telefone: string; senha: string }) {
+    const sessao = await api<{ token: string }>("/cadastro", dados);
+    assumir(sessao.token);
+  }
+  function sair() {
+    if (token) void api("/sessao", undefined, "DELETE", token).catch(() => undefined);
+    limparConta();
+    definirToken(null);
+    setCliente(null);
+    setPronto(true);
   }
   async function executar(
     rota: string,
@@ -196,7 +302,7 @@ export function useDados() {
       depois?.();
     } catch (e) {
       const msg = (e as Error).message;
-      setErro(t(msg, erros[msg] ?? "Could not complete this action. Try again."));
+      setErro(mensagemErro(ingles, msg));
     } finally {
       await atualizar();
       setOcupado(false);
@@ -218,10 +324,14 @@ export function useDados() {
     dinheiro,
     data,
     cliente,
-    clientes,
     clienteId,
-    trocar,
+    entrar,
+    cadastrar,
+    sair,
+    pronto,
     painel,
+    consoles,
+    usos,
     catalogo,
     jogo,
     plataforma,
