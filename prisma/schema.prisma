@@ -10,18 +10,23 @@ datasource db {
 }
 
 model Cliente {
-  id        Int       @id @default(autoincrement())
-  nome      String
-  email     String    @unique
-  telefone  String
-  senhaHash String
-  locacoes  Locacao[]
+  id           Int           @id @default(autoincrement())
+  nome         String
+  email        String        @unique
+  telefone     String
+  senhaHash    String
+  locacoes     Locacao[]
+  reservas     Reserva[]
+  avaliacoes   Avaliacao[]
+  notificacoes Notificacao[]
+  avisos       Aviso[]
 }
 
 model Jogo {
   id          Int              @id @default(autoincrement())
   titulo      String
   plataformas JogoPlataforma[]
+  avaliacoes  Avaliacao[]
 }
 
 model Plataforma {
@@ -31,6 +36,9 @@ model Plataforma {
 }
 
 model JogoPlataforma {
+  estoque             Int           @default(2)
+  reservas            Reserva[]
+  avisos              Aviso[]
   jogoId              Int
   plataformaId        Int
   precoDiarioCentavos Int
@@ -42,6 +50,7 @@ model JogoPlataforma {
 }
 
 model Locacao {
+  pagamento Pagamento?
   id        Int           @id @default(autoincrement())
   data      DateTime
   clienteId Int
@@ -50,6 +59,9 @@ model Locacao {
 }
 
 model ItemLocacao {
+  venceEm             DateTime?
+  devolvido           Boolean        @default(false)
+  lembrado            Boolean        @default(false)
   id                  Int            @id @default(autoincrement())
   locacaoId           Int
   jogoId              Int
@@ -61,4 +73,62 @@ model ItemLocacao {
   jogoPlataforma      JogoPlataforma @relation(fields: [jogoId, plataformaId], references: [jogoId, plataformaId])
 
   @@index([locacaoId])
+  @@index([venceEm])
+}
+
+model Reserva {
+  id           Int            @id @default(autoincrement())
+  clienteId    Int
+  jogoId       Int
+  plataformaId Int
+  expiraEm     DateTime
+  cliente      Cliente        @relation(fields: [clienteId], references: [id])
+  oferta       JogoPlataforma @relation(fields: [jogoId, plataformaId], references: [jogoId, plataformaId])
+
+  @@unique([clienteId, jogoId, plataformaId])
+}
+
+model Pagamento {
+  locacaoId     Int      @id
+  metodo        String
+  valorCentavos Int
+  comprovante   String   @unique
+  pagoEm        DateTime
+  locacao       Locacao  @relation(fields: [locacaoId], references: [id])
+}
+
+model Avaliacao {
+  clienteId  Int
+  jogoId     Int
+  nota       Int
+  comentario String
+  data       DateTime @updatedAt
+  cliente    Cliente  @relation(fields: [clienteId], references: [id])
+  jogo       Jogo     @relation(fields: [jogoId], references: [id])
+
+  @@id([clienteId, jogoId])
+}
+
+model Notificacao {
+  id           Int      @id @default(autoincrement())
+  clienteId    Int
+  tipo         String
+  jogoId       Int?
+  plataformaId Int?
+  locacaoId    Int?
+  data         DateTime @default(now())
+  lida         Boolean  @default(false)
+  cliente      Cliente  @relation(fields: [clienteId], references: [id])
+
+  @@index([clienteId])
+}
+
+model Aviso {
+  clienteId    Int
+  jogoId       Int
+  plataformaId Int
+  cliente      Cliente        @relation(fields: [clienteId], references: [id])
+  oferta       JogoPlataforma @relation(fields: [jogoId, plataformaId], references: [jogoId, plataformaId])
+
+  @@id([clienteId, jogoId, plataformaId])
 }

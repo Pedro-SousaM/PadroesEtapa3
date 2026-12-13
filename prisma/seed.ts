@@ -15,6 +15,11 @@ const jogos = [
   { id: 1, titulo: "Forza Horizon 5" },
   { id: 2, titulo: "Stardew Valley" },
   { id: 3, titulo: "Hollow Knight" },
+  { id: 4, titulo: "Hades" },
+  { id: 5, titulo: "Celeste" },
+  { id: 6, titulo: "Cuphead" },
+  { id: 7, titulo: "Dead Cells" },
+  { id: 8, titulo: "Ori and the Will of the Wisps" },
 ];
 const precos = [
   { jogoId: 1, plataformaId: 1, precoDiarioCentavos: 750 },
@@ -24,6 +29,17 @@ const precos = [
   { jogoId: 3, plataformaId: 1, precoDiarioCentavos: 550 },
   { jogoId: 3, plataformaId: 2, precoDiarioCentavos: 400 },
   { jogoId: 3, plataformaId: 3, precoDiarioCentavos: 500 },
+  { jogoId: 4, plataformaId: 2, precoDiarioCentavos: 550 },
+  { jogoId: 4, plataformaId: 3, precoDiarioCentavos: 600 },
+  { jogoId: 5, plataformaId: 1, precoDiarioCentavos: 350 },
+  { jogoId: 5, plataformaId: 2, precoDiarioCentavos: 300 },
+  { jogoId: 6, plataformaId: 1, precoDiarioCentavos: 425 },
+  { jogoId: 6, plataformaId: 2, precoDiarioCentavos: 400 },
+  { jogoId: 6, plataformaId: 3, precoDiarioCentavos: 450 },
+  { jogoId: 7, plataformaId: 2, precoDiarioCentavos: 375 },
+  { jogoId: 7, plataformaId: 3, precoDiarioCentavos: 400 },
+  { jogoId: 8, plataformaId: 1, precoDiarioCentavos: 500 },
+  { jogoId: 8, plataformaId: 2, precoDiarioCentavos: 450 },
 ];
 
 function gerarSenhaDeDemonstracao() {
@@ -51,7 +67,7 @@ try {
       const { jogoId, plataformaId } = preco;
       await db.jogoPlataforma.upsert({
         where: { jogoId_plataformaId: { jogoId, plataformaId } },
-        create: preco,
+        create: { ...preco, estoque: jogoId === 4 ? 1 : 2 },
         update: {},
       });
     }

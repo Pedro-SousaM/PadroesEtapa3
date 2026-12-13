@@ -1,7 +1,8 @@
 import type { RepositorioDeLocacao } from "../../../application/ports/output/repositorio-de-locacao.js";
 import { ItemLocacao } from "../../../domain/entities/item-locacao.js";
 import { Locacao } from "../../../domain/entities/locacao.js";
-import type { Prisma, PrismaClient } from "../../../generated/prisma/client.js";
+import type { Prisma } from "../../../generated/prisma/client.js";
+import { ErroDeDominio } from "../../../domain/erro-de-dominio.js";
 import { camposCliente, mapearCliente } from "./repositorio-de-cliente-prisma.js";
 
 const detalhes = {
@@ -24,7 +25,7 @@ function dadosDoItem(item: ItemLocacao) {
 }
 
 export class RepositorioDeLocacaoPrisma implements RepositorioDeLocacao {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: Prisma.TransactionClient) {}
 
   async criar(locacao: Locacao) {
     const registro = await this.prisma.locacao.create({
@@ -39,11 +40,16 @@ export class RepositorioDeLocacaoPrisma implements RepositorioDeLocacao {
   }
 
   async adicionarItem(locacaoId: number, item: ItemLocacao) {
-    const registro = await this.prisma.locacao.update({
-      where: { id: locacaoId },
-      data: { itens: { create: dadosDoItem(item) } },
-      include: detalhes,
-    });
+    const registro = await this.prisma.locacao
+      .update({
+        where: { id: locacaoId, pagamento: null },
+        data: { itens: { create: dadosDoItem(item) } },
+        include: detalhes,
+      })
+      .catch((erro) => {
+        if (erro.code === "P2025") throw new ErroDeDominio("Locação já paga.");
+        throw erro;
+      });
     return mapearLocacao(registro);
   }
 

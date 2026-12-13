@@ -2,14 +2,14 @@ import type { DadosItem } from "../../application/ports/input/locacao-service.js
 
 export class RequisicaoInvalida extends Error {}
 
-function objeto(valor: unknown): Record<string, unknown> {
+export function objeto(valor: unknown): Record<string, unknown> {
   if (typeof valor !== "object" || valor === null || Array.isArray(valor)) {
     throw new RequisicaoInvalida("Envie um objeto JSON.");
   }
   return valor as Record<string, unknown>;
 }
 
-function inteiroPositivo(valor: unknown, campo: string): number {
+export function inteiroPositivo(valor: unknown, campo: string): number {
   if (typeof valor !== "number" || !Number.isInteger(valor) || valor < 1 || valor > 2_147_483_647) {
     throw new RequisicaoInvalida(`O campo ${campo} deve ser um inteiro positivo de até 32 bits.`);
   }
@@ -17,7 +17,7 @@ function inteiroPositivo(valor: unknown, campo: string): number {
 }
 
 export function lerId(id: string): number {
-  if (!/^\d+$/.test(id)) throw new RequisicaoInvalida("Identificador de locação inválido.");
+  if (!/^\d+$/.test(id)) throw new RequisicaoInvalida("Identificador inválido.");
   return inteiroPositivo(Number(id), "id");
 }
 

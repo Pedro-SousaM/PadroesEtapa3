@@ -1,7 +1,7 @@
 import type { RepositorioDeJogo } from "../../../application/ports/output/repositorio-de-jogo.js";
 import { Jogo } from "../../../domain/entities/jogo.js";
 import { Plataforma } from "../../../domain/entities/plataforma.js";
-import type { Prisma, PrismaClient } from "../../../generated/prisma/client.js";
+import type { Prisma } from "../../../generated/prisma/client.js";
 
 const incluirPlataformas = {
   plataformas: { include: { plataforma: true }, orderBy: { plataformaId: "asc" } },
@@ -18,7 +18,7 @@ function mapearJogo(registro: RegistroJogo): Jogo {
 }
 
 export class RepositorioDeJogoPrisma implements RepositorioDeJogo {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: Prisma.TransactionClient) {}
 
   async buscarPorId(id: number) {
     const jogo = await this.prisma.jogo.findUnique({ where: { id }, include: incluirPlataformas });
