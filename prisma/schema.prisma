@@ -1,0 +1,64 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Cliente {
+  id        Int       @id @default(autoincrement())
+  nome      String
+  email     String    @unique
+  telefone  String
+  senhaHash String
+  locacoes  Locacao[]
+}
+
+model Jogo {
+  id          Int              @id @default(autoincrement())
+  titulo      String
+  plataformas JogoPlataforma[]
+}
+
+model Plataforma {
+  id    Int              @id @default(autoincrement())
+  nome  String           @unique
+  jogos JogoPlataforma[]
+}
+
+model JogoPlataforma {
+  jogoId              Int
+  plataformaId        Int
+  precoDiarioCentavos Int
+  jogo                Jogo          @relation(fields: [jogoId], references: [id])
+  plataforma          Plataforma    @relation(fields: [plataformaId], references: [id])
+  itens               ItemLocacao[]
+
+  @@id([jogoId, plataformaId])
+}
+
+model Locacao {
+  id        Int           @id @default(autoincrement())
+  data      DateTime
+  clienteId Int
+  cliente   Cliente       @relation(fields: [clienteId], references: [id])
+  itens     ItemLocacao[]
+}
+
+model ItemLocacao {
+  id                  Int            @id @default(autoincrement())
+  locacaoId           Int
+  jogoId              Int
+  plataformaId        Int
+  dias                Int
+  quantidade          Int            @default(1)
+  precoDiarioCentavos Int
+  locacao             Locacao        @relation(fields: [locacaoId], references: [id])
+  jogoPlataforma      JogoPlataforma @relation(fields: [jogoId, plataformaId], references: [jogoId, plataformaId])
+
+  @@index([locacaoId])
+}
